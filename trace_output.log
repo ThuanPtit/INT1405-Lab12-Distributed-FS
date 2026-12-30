@@ -1,0 +1,123 @@
+============================================================================
+  LAB 12 - DISTRIBUTED FILE SYSTEM DEMO (NFS VFS + HDFS CHUNKS)
+  1 VFS/Metadata server process + 3 clients over TCP socket
+  DataNodes: datanode_1/ datanode_2/ datanode_3/ | 2x chunk replication
+============================================================================
+============================================================================
+  LAB 12 - DISTRIBUTED FILE SYSTEM (NFS VFS + HDFS CHUNK/REPLICATION)
+  VFS/Metadata server listening on 127.0.0.1:8032
+  Data dir=D:\HocPhan_2026-2027\CacHeThongPhanTan\BaiTapLab\lab12_dfs\storage | CHUNK_SIZE=128 | REPLICATION_FACTOR=2
+  DataNodes: datanode_1/, datanode_2/, datanode_3/ | replica monitor active
+============================================================================
+[DEMO] 3 clients connected over TCP: Alice, Bob, Carol
+
+============================================================================
+  PHASE 1: NFS FILE HANDLE & CLOSE-TO-OPEN CACHE (ALICE + BOB)
+============================================================================
+[VFS] RPC LOOKUP path=/shared/config.txt -> NOT_FOUND
+[VFS] RPC CREATE path=/shared/config.txt -> allocated fh=FH-D4B0C4
+--- Alice writes /shared/config.txt = 'version-1' (NFS CREATE/LOOKUP + WRITE + CLOSE) ---
+[Client_A_Alice] LOOKUP miss -> CREATE path=/shared/config.txt fh=FH-D4B0C4
+[VFS] RPC WRITE fh=FH-D4B0C4 path=/shared/config.txt size=9 chunks=1 (CHUNK_SIZE=128) replicas=2x | blk_ebb2cfb8->['DN1', 'DN2']
+[VFS] RPC CLOSE fh=FH-D4B0C4 path=/shared/config.txt -> handle released (close-to-open boundary)
+[Client_A_Alice] WRITE path=/shared/config.txt size=9 mtime=1798624437.6969 | local cache invalidated
+[VFS] RPC LOOKUP path=/shared/config.txt -> allocated fh=FH-771C91 size=9 mtime=1798624437.6969
+[VFS] RPC GETATTR fh=FH-771C91 path=/shared/config.txt -> mtime=1798624437.6969 size=9
+[VFS] RPC READ fh=FH-771C91 path=/shared/config.txt -> 9 bytes from 1 chunks
+--- Alice reads /shared/config.txt (first open -> CACHE MISS) ---
+[Client_A_Alice] CACHE MISS path=/shared/config.txt | fetched 9 bytes via fh=FH-771C91 | cached with TTL=1.4s
+[Client_A_Alice] READ path=/shared/config.txt -> 'version-1'
+[VFS] RPC CLOSE fh=FH-771C91 path=/shared/config.txt -> handle released (close-to-open boundary)
+--- Alice reads again immediately (TTL valid -> CACHE HIT, no READ RPC) ---
+[Client_A_Alice] CACHE HIT (TTL valid, 1.40s left) path=/shared/config.txt | mtime=1798624437.6969 | no RPC sent
+[Client_A_Alice] READ path=/shared/config.txt -> 'version-1'
+[VFS] RPC LOOKUP path=/shared/config.txt -> allocated fh=FH-D3F687 size=9 mtime=1798624437.6969
+[VFS] RPC GETATTR fh=FH-D3F687 path=/shared/config.txt -> mtime=1798624437.6969 size=9
+[VFS] RPC READ fh=FH-D3F687 path=/shared/config.txt -> 9 bytes from 1 chunks
+
+--- Bob reads /shared/config.txt (his cache is empty -> CACHE MISS) ---
+[Client_B_Bob] CACHE MISS path=/shared/config.txt | fetched 9 bytes via fh=FH-D3F687 | cached with TTL=1.4s
+[Client_B_Bob] READ path=/shared/config.txt -> 'version-1'
+[VFS] RPC CLOSE fh=FH-D3F687 path=/shared/config.txt -> handle released (close-to-open boundary)
+--- Bob reads again immediately (CACHE HIT) ---
+[Client_B_Bob] CACHE HIT (TTL valid, 1.40s left) path=/shared/config.txt | mtime=1798624437.6969 | no RPC sent
+[Client_B_Bob] READ path=/shared/config.txt -> 'version-1'
+
+============================================================================
+  PHASE 2: MTIME TTL CHECK AFTER ANOTHER CLIENT WRITES
+============================================================================
+[VFS] RPC LOOKUP path=/shared/config.txt -> allocated fh=FH-732DFD size=9 mtime=1798624437.6969
+[VFS] RPC WRITE fh=FH-732DFD path=/shared/config.txt size=9 chunks=1 (CHUNK_SIZE=128) replicas=2x | blk_b622a5ee->['DN1', 'DN2']
+[VFS] RPC CLOSE fh=FH-732DFD path=/shared/config.txt -> handle released (close-to-open boundary)
+--- Alice overwrites /shared/config.txt = 'version-2' via WRITE + CLOSE ---
+[Client_A_Alice] WRITE path=/shared/config.txt size=9 mtime=1798624437.7024 | local cache invalidated
+--- Bob reads before Bob's TTL expires -> CACHE HIT (close-to-open window) ---
+[Client_B_Bob] CACHE HIT (TTL valid, 1.40s left) path=/shared/config.txt | mtime=1798624437.6969 | no RPC sent
+[Client_B_Bob] READ path=/shared/config.txt -> 'version-1'
+--- Waiting for Bob's cache TTL to expire (1.6s)... ---
+[VFS] RPC LOOKUP path=/shared/config.txt -> allocated fh=FH-1D8269 size=9 mtime=1798624437.7024
+[VFS] RPC GETATTR fh=FH-1D8269 path=/shared/config.txt -> mtime=1798624437.7024 size=9
+--- Bob reopens -> LOOKUP/GETATTR compares mtime -> CACHE STALE -> fetches latest ---
+[Client_B_Bob] CACHE STALE on reopen path=/shared/config.txt | cached mtime=1798624437.6969 != server mtime=1798624437.7024 -> fetching latest chunks
+[VFS] RPC READ fh=FH-1D8269 path=/shared/config.txt -> 9 bytes from 1 chunks
+[Client_B_Bob] CACHE REFRESHED path=/shared/config.txt | new mtime=1798624437.7024 | content='version-2'
+[Client_B_Bob] READ path=/shared/config.txt -> 'version-2'
+[VFS] RPC CLOSE fh=FH-1D8269 path=/shared/config.txt -> handle released (close-to-open boundary)
+
+============================================================================
+  PHASE 3: HDFS 2x CHUNK SLICING & REPLICATION (CAROL)
+============================================================================
+[VFS] RPC LOOKUP path=/data/report.bin -> NOT_FOUND
+[VFS] RPC CREATE path=/data/report.bin -> allocated fh=FH-4155D6
+[VFS] RPC WRITE fh=FH-4155D6 path=/data/report.bin size=400 chunks=4 (CHUNK_SIZE=128) replicas=2x | blk_6df32752->['DN1', 'DN2'], blk_259f8b6f->['DN2', 'DN3'], blk_be16951e->['DN1', 'DN3'], blk_1f107661->['DN1', 'DN2']
+[VFS] RPC CLOSE fh=FH-4155D6 path=/data/report.bin -> handle released (close-to-open boundary)
+[Client_C_Carol] WRITE 400 bytes path=/data/report.bin size=400 chunks=4 mtime=1798624439.3112 | replicated 2x
+[DEMO] STAT after write:
+   path=/data/report.bin size=400
+   chunk blk_6df32752 size=128 replicas=['DN1', 'DN2'] live=['DN1', 'DN2']
+   chunk blk_259f8b6f size=128 replicas=['DN2', 'DN3'] live=['DN2', 'DN3']
+   chunk blk_be16951e size=128 replicas=['DN1', 'DN3'] live=['DN1', 'DN3']
+   chunk blk_1f107661 size=128 replicas=['DN1', 'DN2'] live=['DN1', 'DN2']
+
+============================================================================
+  PHASE 4: DATANODE FAILURE & REPLICA RECOVERY (MONITOR RE-REPLICATES)
+============================================================================
+[FAULT] DataNode 2 simulated FAILURE -> directory datanode_2/ removed
+[DEMO] Simulating DataNode 2 failure -> deleting datanode_2/ directory
+[DEMO] FAULT_DATANODE response: {'status': 'OK', 'failed_datanode': 2}
+[DEMO] Waiting 1.5s for replica monitor to detect and re-replicate chunks...
+[REPLICA] [MONITOR] Under-replicated chunk blk_6df32752 (/data/report.bin) -> re-replicated to spare DN3 | replicas now ['DN1', 'DN3']
+[REPLICA] [MONITOR] Under-replicated chunk blk_259f8b6f (/data/report.bin) -> re-replicated to spare DN1 | replicas now ['DN1', 'DN3']
+[REPLICA] [MONITOR] Under-replicated chunk blk_1f107661 (/data/report.bin) -> re-replicated to spare DN3 | replicas now ['DN1', 'DN3']
+[REPLICA] [MONITOR] Under-replicated chunk blk_b622a5ee (/shared/config.txt) -> re-replicated to spare DN3 | replicas now ['DN1', 'DN3']
+[VFS] RPC LOOKUP path=/data/report.bin -> allocated fh=FH-A63463 size=400 mtime=1798624439.3112
+[VFS] RPC GETATTR fh=FH-A63463 path=/data/report.bin -> mtime=1798624439.3112 size=400
+[VFS] RPC READ fh=FH-A63463 path=/data/report.bin -> 400 bytes from 4 chunks
+[DEMO] STAT after recovery:
+   datanodes={'DN1': 'UP', 'DN2': 'DOWN', 'DN3': 'UP'}
+   chunk blk_6df32752 replicas=['DN1', 'DN3'] live=['DN1', 'DN3']
+   chunk blk_259f8b6f replicas=['DN1', 'DN3'] live=['DN1', 'DN3']
+   chunk blk_be16951e replicas=['DN1', 'DN3'] live=['DN1', 'DN3']
+   chunk blk_1f107661 replicas=['DN1', 'DN3'] live=['DN1', 'DN3']
+[DEMO] Carol reads /data/report.bin after recovery (TTL expired -> fresh READ from live DataNodes)
+[Client_C_Carol] CACHE MISS path=/data/report.bin | fetched 400 bytes via fh=FH-A63463 | cached with TTL=1.4s
+[Client_C_Carol] INTEGRITY CHECK after DataNode failure: PASS | read 400 bytes from surviving replicas
+[VFS] RPC CLOSE fh=FH-A63463 path=/data/report.bin -> handle released (close-to-open boundary)
+[DEMO] Recovered content matches original: True
+
+============================================================================
+  PHASE 5: SERVER VIEW OF FILES & REPLICAS
+============================================================================
+[VFS] RPC LOOKUP path=/shared/config.txt -> allocated fh=FH-4315B2 size=9 mtime=1798624437.7024
+[VFS] RPC GETATTR fh=FH-4315B2 path=/shared/config.txt -> mtime=1798624437.7024 size=9
+[VFS] RPC READ fh=FH-4315B2 path=/shared/config.txt -> 9 bytes from 1 chunks
+[DEMO] Final looking up via fresh client socket:
+[Client_D_Verify] CACHE MISS path=/shared/config.txt | fetched 9 bytes via fh=FH-4315B2 | cached with TTL=1.0s
+[Client_D_Verify] READ path=/shared/config.txt -> 'version-2'
+[VFS] RPC CLOSE fh=FH-4315B2 path=/shared/config.txt -> handle released (close-to-open boundary)
+[DEMO] STAT datanodes: {'DN1': 'UP', 'DN2': 'DOWN', 'DN3': 'UP'}
+
+============================================================================
+  DEMO COMPLETE: NFS file handle, close-to-open cache TTL, 2x chunk
+  replication, DataNode failure detection and re-replication verified.
+============================================================================

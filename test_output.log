@@ -1,0 +1,25 @@
+[T1] LOOKUP miss -> CREATE path=/a.txt fh=FH-C8876B
+[T1] WRITE path=/a.txt size=5 mtime=1798624433.5579 | local cache invalidated
+.[T2] WRITE  path=/big.bin size=400 chunks=4 mtime=1798624433.5911 | replicated 2x
+.[A] LOOKUP miss -> CREATE path=/cache.txt fh=FH-D2A234
+[A] WRITE path=/cache.txt size=2 mtime=1798624433.6335 | local cache invalidated
+[B] CACHE MISS path=/cache.txt | fetched 2 bytes via fh=FH-0B3BF7 | cached with TTL=0.5s
+[B] READ path=/cache.txt -> 'v1'
+[A] WRITE path=/cache.txt size=2 mtime=1798624433.6387 | local cache invalidated
+[B] CACHE HIT (TTL valid, 0.50s left) path=/cache.txt | mtime=1798624433.6335 | no RPC sent
+[B] READ path=/cache.txt -> 'v1'
+[B] CACHE STALE on reopen path=/cache.txt | cached mtime=1798624433.6335 != server mtime=1798624433.6387 -> fetching latest chunks
+[B] CACHE REFRESHED path=/cache.txt | new mtime=1798624433.6387 | content='v2'
+[B] READ path=/cache.txt -> 'v2'
+.[T4] WRITE  path=/recover.bin size=300 chunks=3 mtime=1798624434.37 | replicated 2x
+.[T5] LOOKUP miss -> CREATE path=/close.txt fh=FH-2C1722
+[T5] WRITE path=/close.txt size=4 mtime=1798624435.5968 | local cache invalidated
+.[R1] LOOKUP miss -> CREATE path=/persist.txt fh=FH-0048D7
+[R1] WRITE path=/persist.txt size=15 mtime=1798624436.2214 | local cache invalidated
+[R2] CACHE MISS path=/persist.txt | fetched 15 bytes via fh=FH-194662 | cached with TTL=1.0s
+[R2] READ path=/persist.txt -> 'con-sau-restart'
+.
+----------------------------------------------------------------------
+Ran 6 tests in 3.999s
+
+OK
