@@ -62,11 +62,11 @@ Triển khai:
 
 ## 8. Công nghệ sử dụng
 
-| Thành phần | Công nghệ |
-|---|---|
-| Ngôn ngữ | Python 3 (đã kiểm thử Python 3.11.16) |
-| Thư viện | Chỉ thư viện chuẩn: `socket`, `threading`, `json`, `base64`, `uuid`, `subprocess`, `unittest` |
-| Giao thức | TCP `127.0.0.1:8032`, JSON theo dòng (newline-delimited) |
+| Thành phần | Công nghệ                                                                                     |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| Ngôn ngữ   | Python 3 (đã kiểm thử Python 3.11.16)                                                         |
+| Thư viện   | Chỉ thư viện chuẩn: `socket`, `threading`, `json`, `base64`, `uuid`, `subprocess`, `unittest` |
+| Giao thức  | TCP `127.0.0.1:8032`, JSON theo dòng (newline-delimited)                                      |
 
 **Kiến trúc tiến trình:**
 
@@ -83,16 +83,16 @@ Client_C_Carol ─┘             │
 
 **RPC:**
 
-| RPC | Tham số | Kết quả |
-|---|---|---|
-| `LOOKUP` | `path` | `fh`, `size`, `mtime`, danh sách chunk + replicas (hoặc `NOT_FOUND`) |
-| `CREATE` | `path` | cấp `fh` mới `FH-xxxxxx` |
-| `WRITE` | `fh`, `data_b64` | chia chunk 128B, ghi 2 bản sao, cập nhật `mtime` |
-| `READ` | `fh` | ghép chunk từ replica còn sống, trả `data_b64` |
-| `GETATTR` | `fh` | `size`, `mtime` hiện tại |
-| `CLOSE` | `fh` | giải phóng handle (dùng lại sẽ `EBADF`) |
-| `STAT` | — | trạng thái DataNode + bản đồ chunk/replica |
-| `FAULT_DATANODE` | `node` | đánh dấu DataNode hỏng, xoá thư mục của nó |
+| RPC              | Tham số          | Kết quả                                                              |
+| ---------------- | ---------------- | -------------------------------------------------------------------- |
+| `LOOKUP`         | `path`           | `fh`, `size`, `mtime`, danh sách chunk + replicas (hoặc `NOT_FOUND`) |
+| `CREATE`         | `path`           | cấp `fh` mới `FH-xxxxxx`                                             |
+| `WRITE`          | `fh`, `data_b64` | chia chunk 128B, ghi 2 bản sao, cập nhật `mtime`                     |
+| `READ`           | `fh`             | ghép chunk từ replica còn sống, trả `data_b64`                       |
+| `GETATTR`        | `fh`             | `size`, `mtime` hiện tại                                             |
+| `CLOSE`          | `fh`             | giải phóng handle (dùng lại sẽ `EBADF`)                              |
+| `STAT`           | —                | trạng thái DataNode + bản đồ chunk/replica                           |
+| `FAULT_DATANODE` | `node`           | đánh dấu DataNode hỏng, xoá thư mục của nó                           |
 
 ## 9. Hướng dẫn cài đặt môi trường
 
@@ -133,75 +133,15 @@ python server.py --port 8032 --data-dir storage
   3. `PHASE 3: HDFS 2x CHUNK SLICING & REPLICATION (CAROL)` — 400 byte → 4 chunk × 2 replica, in STAT.
   4. `PHASE 4: DATANODE FAILURE & REPLICA RECOVERY` — `FAULT_DATANODE node=2` → log `[FAULT] DataNode 2 simulated FAILURE`; sau ~0.4–1.2 s monitor in `[REPLICA] [MONITOR] Under-replicated chunk blk_xxxx -> re-replicated ...`; Carol đọc lại: `INTEGRITY CHECK after DataNode failure: PASS`.
   5. `PHASE 5: SERVER VIEW OF FILES & REPLICAS` — client mới đọc `/shared/config.txt` = `version-2`; `STAT datanodes: {'DN1': 'UP', 'DN2': 'DOWN', 'DN3': 'UP'}`.
-  Kết thúc `DEMO COMPLETE: NFS file handle, close-to-open cache TTL, 2x chunk replication, DataNode failure detection and re-replication verified.`
+     Kết thúc `DEMO COMPLETE: NFS file handle, close-to-open cache TTL, 2x chunk replication, DataNode failure detection and re-replication verified.`
 - `test_lab12.py`: `Ran 6 tests in ... OK` (lookup + file handle, chunk slicing + 2x replication, close-to-open + mtime TTL, DataNode failure + re-replication, close releases handle, metadata survives restart).
 
 **Lỗi thường gặp:**
 
-| Triệu chứng | Cách xử lý |
-|---|---|
+| Triệu chứng                          | Cách xử lý                                                                                                                        |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | `OSError: [WinError 10048] ... 8032` | Cổng bận — tắt python cũ hoặc chạy `python server.py --port 8033 --data-dir storage`, chạy lại test thì cổng 8042 cũng phải trống |
-| Demo xoá mất `storage/` cũ | `run_demo.py` cố ý xoá `storage/` để chạy lại từ đầu — muốn giữ dữ liệu thì copy ra chỗ khác trước |
-| `ModuleNotFoundError: client` | Chưa `cd` vào `lab12_dfs` |
-| Lỗi tiếng Việt trên PowerShell | `chcp 65001` |
-| Test 04 fail trên máy chậm | Monitor chạy chu kỳ 0.4 s, test chờ ~1.2 s — chạy lại |
-
-## 11. Kết quả thực thi và ảnh chụp màn hình
-
-Kết quả thật ngày 30/12/2026 (trích):
-
-```text
-[Client_C_Carol] INTEGRITY CHECK after DataNode failure: PASS | read 400 bytes from surviving replicas
-[DEMO] Recovered content matches original: True
-[VFS] RPC LOOKUP path=/shared/config.txt -> fh=FH-0175C6 size=9 mtime=...
-[Client_D_Verify] READ path=/shared/config.txt -> 'version-2'
-[DEMO] STAT datanodes: {'DN1': 'UP', 'DN2': 'DOWN', 'DN3': 'UP'}
-```
-
-```text
-Ran 6 tests in 4.034s
-
-OK
-```
-
-Ngoài ra đã kiểm chứng thêm: gọi `GETATTR` sau `CLOSE` → `ERROR` (EBADF, handle đã giải phóng); tắt/bật lại server rồi `LOOKUP /x.txt` → `OK` (metadata nạp từ `storage/metadata.json`).
-
-### Ảnh chụp màn hình
-
-> **Chưa có ảnh thực tế trong repo.** Cần tự chụp rồi lưu vào `screenshots/`; sau đó thay ghi chú bằng `![mô tả](screenshots/tên-ảnh.png)`.
-
-| Tệp cần chụp | Nội dung bắt buộc phải thấy |
-|---|---|
-| `screenshots/distributed-file-system.png` | Terminal chạy `python run_demo.py`: thấy `PHASE 1`–`PHASE 5`, log `RPC LOOKUP/WRITE/READ/CLOSE`, `CACHE MISS/HIT`, `DEMO COMPLETE` |
-| `screenshots/replica-recovery.png` | `PHASE 4`: `[FAULT] DataNode 2 simulated FAILURE`, dòng `[REPLICA] ... Under-replicated chunk ... re-replicated`, và `INTEGRITY CHECK ... PASS` |
-| `screenshots/cache-ttl.png` | `PHASE 2`: Bob `CACHE HIT` trong TTL rồi `CACHE STALE on reopen ... -> CACHE REFRESHED ... 'version-2'` |
-| `screenshots/unit-test.png` | Kết quả `python test_lab12.py` → `Ran 6 tests ... OK` |
-
-## 12. Sản phẩm cần nộp
-
-| Tệp | Vai trò |
-|---|---|
-| `server.py` | VFS/Metadata server đa luồng: TCP, `LOOKUP/CREATE/WRITE/READ/GETATTR/CLOSE/STAT/FAULT_DATANODE`, lưu `storage/metadata.json`, monitor tái nhân bản |
-| `client.py` | `DFSClient`: cache close-to-open (TTL + `LOOKUP`/`GETATTR` so `mtime`), `read_text`, `write_text`, `write_bytes`, `rpc` |
-| `run_demo.py` | Demo 5 pha: 3 client socket + DataNode failure/recovery, ghi `trace_output.log` |
-| `test_lab12.py` | 6 integration tests (tự chạy server con, dữ liệu tạm) |
-| `trace_output.log`, `test_output.log` | Nhật ký RPC + kết quả test lần chạy thật |
-| `storage/` | Dữ liệu sinh ra khi chạy demo: `datanode_1..3/*.chunk`, `metadata.json` |
-| `DESIGN_REPORT.md` | Báo cáo thiết kế |
-| `run_demo.bat` | Chạy nhanh trên Windows |
-| `screenshots/` | Ảnh minh chứng (cần bổ sung) |
-
-## 13. Tiêu chí đánh giá
-
-| Tiêu chí | Trọng số | Bằng chứng |
-|---|---:|---|
-| NFS File Handle & RPC VFS Lookup Implementation | 30% | `server.py` (CREATE/LOOKUP/GETATTR/CLOSE, bảng handle, `EBADF` sau CLOSE), `client.py`, test 01/05 |
-| Close-to-Open Caching & TTL Attribute Validation | 30% | `client.py` (`open_file`: TTL, `LOOKUP` + `GETATTR` so `mtime`), `PHASE 1–2`, test 03 |
-| HDFS Chunk Slicing & Replication Recovery | 25% | `CHUNK_SIZE=128`, `REPLICATION_FACTOR=2`, `_monitor_loop` + `check_and_repair`, `PHASE 3–4`, test 02/04 |
-| Code Quality, Documentation & Design Report | 15% | `DESIGN_REPORT.md`, README, docstring, `run_demo.py`, `test_lab12.py` |
-
-## 14. Ghi chú về tính khớp giữa đề và bài làm
-
-- Đề ghi "HDFS chia dữ liệu thành hai chunks" — bài làm chia **theo kích thước cố định `CHUNK_SIZE = 128` byte** (file demo 400 byte → 4 chunk; file ngắn ≤ 128 byte chỉ 1 chunk) và **nhân bản 2 bản (2x replication)** trên 3 DataNode. Điểm "2" của đề được thể hiện ở **2 bản sao/chunk**; nếu giảng viên hiểu "đúng 2 chunk cho mọi file" thì cần hỏi lại — bài làm không cắt cứng 2 chunk.
-- Đề gợi ý Python, Java hoặc Go — bài làm **Python 3** thuần, socket thật.
-- Đã kiểm thử: `python run_demo.py` exit 0, `python test_lab12.py` 6/6 OK ngày 30/12/2026.
+| Demo xoá mất `storage/` cũ           | `run_demo.py` cố ý xoá `storage/` để chạy lại từ đầu — muốn giữ dữ liệu thì copy ra chỗ khác trước                                |
+| `ModuleNotFoundError: client`        | Chưa `cd` vào `lab12_dfs`                                                                                                         |
+| Lỗi tiếng Việt trên PowerShell       | `chcp 65001`                                                                                                                      |
+| Test 04 fail trên máy chậm           | Monitor chạy chu kỳ 0.4 s, test chờ ~1.2 s — chạy lại                                                                             |
