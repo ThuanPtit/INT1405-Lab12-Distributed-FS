@@ -145,3 +145,28 @@ python server.py --port 8032 --data-dir storage
 | `ModuleNotFoundError: client`        | Chưa `cd` vào `lab12_dfs`                                                                                                         |
 | Lỗi tiếng Việt trên PowerShell       | `chcp 65001`                                                                                                                      |
 | Test 04 fail trên máy chậm           | Monitor chạy chu kỳ 0.4 s, test chờ ~1.2 s — chạy lại                                                                             |
+
+## 11. Kết quả thực thi và ảnh chụp màn hình
+
+Chương trình đã chạy thật trên máy (Python 3.11, Windows 11), ảnh chụp nằm trong `screenshots/`:
+
+| Ảnh | Chạy lệnh gì | Kết quả thấy trong ảnh | File sinh ra |
+| --- | --- | --- | --- |
+| `screenshots/runDemo.png` | `python run_demo.py \| Tee-Object demo_out.txt` | **PHASE 4: DATANODE FAILURE & REPLICA RECOVERY (MONITOR RE-REPLICATES)** — `[DATA1] DataNode 2 simulated failure`, các dòng `[REPLICA] [MONITOR] Under-replicated chunk ... -> re-replicated to spare DN3` và `Now replicas: ['DN1','DN3']`, `INTEGRITY CHECK after DataNode failure: PASS`; **PHASE 5: SERVER VIEW OF FILES & REPLICAS** — LOOKUP/GETATTR/READ qua `fh-FH-7AA7F1`, `cache MISS`, `cache HIT`, `CLOSE ... handle released`; cuối cùng **`DEMO COMPLETE: NFS file handle, close-to-open cache TTL, 2x chunk replication, datanode failure detection and re-replication verified.`** | `demo_out.txt`, `storage/` (chunk dữ liệu mô phỏng), `trace_output.log` |
+| `screenshots/runTestLab12.png` | `python test_lab12.py` | Các ca kiểm thử chạy thật qua socket: WRITE/WRITE-read/READ/WRITE? `CACHE MISS`/`CACHE HIT (TTL valid)`/`CACHE STALE on reopen path-cache`/server restart metadata, cuối cùng **`Ran 6 tests in 3.939s` — `OK`** | `test_output.log` |
+
+- `demo_out.txt`: toàn bộ log demo (do `Tee-Object` vừa in ra console vừa ghi file).
+- `storage/`: thư mục dữ liệu mô phỏng của DataNode (bị `run_demo.py` xoá và tạo lại mỗi lần chạy).
+
+## 12. Dữ liệu mẫu, file sinh ra và kết quả kiểm tra
+
+Đã chạy lại khi hoàn thiện: `python test_lab12.py` → **Ran 6 tests — OK** (4.184s). `python run_demo.py` đã chạy trước đó → **DEMO COMPLETE** (log `demo_out.txt`, ảnh `screenshots/runDemo.png`).
+
+| File / thư mục | Dữ liệu mẫu | Sinh ra khi chạy | Có trên GitHub |
+| --- | --- | --- | --- |
+| `run_demo.py` | Tạo 2 file mẫu trên hệ thống file phân tán: `/shared/config.txt` (9 byte) và `/data/report.bin` (400 byte = 4 chunk × 100 byte, chunk tối đa 128 byte) | Ghi `storage/metadata.json` + các chunk `storage/datanode_1/`, `storage/datanode_3/`; in console (`Tee-Object` ghi `demo_out.txt`) | `storage/` và `demo_out.txt` **bị `.gitignore` nên không đẩy lên GitHub** (chỉ có trên máy sau khi chạy) |
+| `test_lab12.py` | Tự tạo file tạm riêng cho từng ca (WRITE/READ/WRITE-X/WRITE/NOT FOUND/GETATTR sau CLOSE/lookup sau restart), không dùng chung dữ liệu của demo | Ghi `test_output.log` | Có |
+| `server.py`, `client.py` | — | Chạy qua TCP socket, lưu metadata vào `storage/metadata.json` | Có |
+| `trace_output.log`, `test_output.log` | — | Log lần chạy demo & test thật | Có |
+
+Muốn xem dữ liệu mẫu sinh ra: chạy `python run_demo.py` trong thư mục lab, sau đó mở `storage/metadata.json` và `storage/datanode_1/`, `storage/datanode_3/`.
